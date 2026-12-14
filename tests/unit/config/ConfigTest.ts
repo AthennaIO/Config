@@ -27,6 +27,7 @@ export default class ConfigTest {
   @AfterEach()
   public async afterEach() {
     Config.clear()
+    Config.fatherConfigPath = null
     process.env = Json.copy(this.env)
     process.argv = Json.copy(this.argv)
   }
@@ -339,5 +340,47 @@ export default class ConfigTest {
     await Config.loadAll(folder.path, false)
 
     await assert.rejects(() => Config.rewrite('not-found'), NotSupportedKeyException)
+  }
+
+  @Test()
+  public async shouldLoadTheConfigurationsReadByIsIsNotAndExistsMethodsFirstInLoadAll({ assert }: Context) {
+    Config.clear()
+
+    await Config.loadAll(Path.fixtures('config-race'), false)
+
+    assert.isTrue(Config.get('http.helmet'))
+    assert.isFalse(Config.get('http.vite.dev'))
+    assert.equal(Config.get('queue.driver'), 'aws_sqs')
+    assert.isTrue(Config.get('api.hasEnvironment'))
+    assert.isTrue(Config.get('api.hasNoMissing'))
+    assert.isTrue(Config.get('api.hasAll'))
+  }
+
+  @Test()
+  public async shouldNotCreateALoadChainForConfigurationsMentionedOnlyInComments({ assert }: Context) {
+    Config.clear()
+
+    await Config.loadAll(Path.fixtures('config-comment'), false)
+
+    assert.equal(Config.get('first.value'), 'first')
+    assert.equal(Config.get('second.value'), 'first')
+  }
+
+  @Test()
+  public async shouldBeAbleToCreateALoadChainWhenAConfigurationIsReadWithAGenericType({ assert }: Context) {
+    Config.clear()
+
+    await Config.loadAll(Path.fixtures('config-generic'), false)
+
+    assert.equal(Config.get('mail.from'), 'Athenna')
+  }
+
+  @Test()
+  public async shouldNotCreateALoadChainWhenAConfigurationReadsItself({ assert }: Context) {
+    Config.clear()
+
+    await Config.loadAll(Path.fixtures('config-self'), false)
+
+    assert.isTrue(Config.get('http.isDefaultPort')())
   }
 }
