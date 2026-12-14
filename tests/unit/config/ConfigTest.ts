@@ -27,6 +27,7 @@ export default class ConfigTest {
   @AfterEach()
   public async afterEach() {
     Config.clear()
+    Config.fatherConfigPath = null
     process.env = Json.copy(this.env)
     process.argv = Json.copy(this.argv)
   }
