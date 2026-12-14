@@ -276,20 +276,13 @@ export class Config extends Macroable {
     const file = new File(path).loadSync()
     const fileContent = file.getContentSync().toString()
 
-    if (fileContent.includes('Config.get')) {
-      const matches = fileContent.match(/Config.get\(([^)]+)\)/g)
+    for (const fileName of this.getDependencies(fileContent, name)) {
+      const fileBase = `${fileName}${ext}`
+      const filePath = `${dir}/${fileBase}`
 
-      for (let match of matches) {
-        match = match.replace('Config.get', '').replace(/[(^)'"]/g, '')
+      debug('Nested configuration found, loading file %s first.', fileBase)
 
-        const fileName = `${match.split('.')[0]}`
-        const fileBase = `${fileName}${ext}`
-        const filePath = `${dir}/${fileBase}`
-
-        debug('Nested configuration found, loading file %s first.', fileBase)
-
-        await this.safeLoad(filePath, callNumber + 1)
-      }
+      await this.safeLoad(filePath, callNumber + 1)
     }
 
     let configKey = name
@@ -322,5 +315,37 @@ export class Config extends Macroable {
 
     this.configs.set(configKey, await file.import())
     this.paths.set(configKey, file.path)
+  }
+
+  /**
+   * Get the names of the configuration files that a configuration
+   * file reads (Config.get, Config.is, Config.exists...), so they
+   * can be loaded first. Comments and the file itself are ignored.
+   */
+  private static getDependencies(content: string, name: string): string[] {
+    const code = content.replace(
+      /('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
+      (_, string) => string || ''
+    )
+
+    const calls = code.matchAll(
+      /\bConfig\.(get|is|isNot|exists|notExists|existsAll|notExistsAll)\s*(?:<[^(]*?>)?\(([^)]*)/g
+    )
+
+    const dependencies = new Set<string>()
+
+    for (const [, method, args] of calls) {
+      const keys = method.endsWith('All')
+        ? args
+        : args.match(/^\s*(['"`])[^'"`]+\1/)?.[0] || ''
+
+      for (const [, , key] of keys.matchAll(/(['"`])([^'"`]+)\1/g)) {
+        dependencies.add(key.split('.')[0])
+      }
+    }
+
+    dependencies.delete(name)
+
+    return [...dependencies]
   }
 }
